@@ -121,6 +121,39 @@
     flex: none;
   }
 
+  .topo {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .tema {
+    display: flex;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface);
+    flex: none;
+  }
+
+  .tema button {
+    border: 0;
+    border-radius: 0;
+    padding: 6px 11px;
+    background: transparent;
+    color: var(--ink-2);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+
+  .tema button + button { border-left: 1px solid var(--line); }
+  .tema button:hover { background: var(--surface-2); color: var(--ink); }
+  .tema button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+
   h1 {
     font-size: 30px;
     font-weight: 600;
@@ -378,7 +411,14 @@
 <body>
 <div class="wrap">
   <header>
-    <p class="eyebrow"><span class="dot"></span>Geração local · nada trafega pela rede</p>
+    <div class="topo">
+      <p class="eyebrow"><span class="dot"></span>Geração local · nada trafega pela rede</p>
+      <div class="tema" id="tema" role="group" aria-label="Tema da página">
+        <button type="button" data-tema="sistema" aria-pressed="true">Sistema</button>
+        <button type="button" data-tema="claro" aria-pressed="false">Claro</button>
+        <button type="button" data-tema="escuro" aria-pressed="false">Escuro</button>
+      </div>
+    </div>
     <h1>Gerador Entropia</h1>
     <p class="lede">Senhas aleatórias criadas no seu navegador com <code>crypto.getRandomValues</code>, com a entropia real medida em bits e o custo estimado de um ataque offline.</p>
   </header>
@@ -719,6 +759,33 @@
     clearTimeout(timerAviso);
     timerAviso = setTimeout(() => el.aviso.classList.remove("on"), 2200);
   }
+
+  /**
+   * Aplica o tema escolhido: "sistema" remove o atributo e devolve a decisão
+   * ao `prefers-color-scheme`; "claro" e "escuro" fixam a escolha.
+   * @param {"sistema"|"claro"|"escuro"} escolha
+   */
+  function aplicarTema(escolha) {
+    const raiz = document.documentElement;
+    if (escolha === "claro") raiz.setAttribute("data-theme", "light");
+    else if (escolha === "escuro") raiz.setAttribute("data-theme", "dark");
+    else raiz.removeAttribute("data-theme");
+
+    document.querySelectorAll("#tema button").forEach((botao) => {
+      botao.setAttribute("aria-pressed", String(botao.dataset.tema === escolha));
+    });
+
+    try { localStorage.setItem("tema", escolha); } catch { /* modo privativo: sem persistência */ }
+  }
+
+  document.getElementById("tema").addEventListener("click", (evento) => {
+    const botao = evento.target.closest("button");
+    if (botao) aplicarTema(botao.dataset.tema);
+  });
+
+  let temaSalvo = "sistema";
+  try { temaSalvo = localStorage.getItem("tema") || "sistema"; } catch { /* leitura bloqueada */ }
+  aplicarTema(temaSalvo);
 
   el.gerar.addEventListener("click", atualizar);
   el.copiar.addEventListener("click", copiar);
