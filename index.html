@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Gerador de senhas fortes que roda inteiramente no navegador, com medição de entropia em bits e estimativa de quebra offline.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#eaeef4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f131a" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%94%90</text></svg>">
+<title>Gerador Entropia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+
+<style>
+  /* ---------- Tokens: tema claro (padrão) ---------- */
+  :root {
+    --bg: #eaeef4;
+    --surface: #ffffff;
+    --surface-2: #f4f6fa;
+    --ink: #141922;
+    --ink-2: #5a6577;
+    --ink-3: #808b9c;
+    --line: #d6dce5;
+    --line-strong: #bcc5d2;
+    --accent: #3b4fd8;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(59, 79, 216, 0.10);
+    --sig-1: #b3261e;
+    --sig-2: #a86000;
+    --sig-3: #8a7400;
+    --sig-4: #1f7a43;
+    --sig-5: #0f6f60;
+    --shadow: 0 1px 2px rgba(20, 25, 34, .06), 0 8px 24px -12px rgba(20, 25, 34, .18);
+    --radius: 10px;
+  }
+
+  /* Tema escuro por preferência do sistema (não vale se houver escolha explícita por claro) */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f131a;
+      --surface: #171d26;
+      --surface-2: #1e2531;
+      --ink: #e6ebf2;
+      --ink-2: #96a2b4;
+      --ink-3: #778395;
+      --line: #2a3341;
+      --line-strong: #3a4557;
+      --accent: #8090ff;
+      --accent-ink: #10141b;
+      --accent-soft: rgba(128, 144, 255, 0.14);
+      --sig-1: #e8695e;
+      --sig-2: #dc9a3c;
+      --sig-3: #d3c04a;
+      --sig-4: #59c97f;
+      --sig-5: #3fd0b0;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 28px -16px rgba(0, 0, 0, .8);
+    }
+  }
+
+  /* Escolha explícita por tema escuro */
+  :root[data-theme="dark"] {
+    --bg: #0f131a;
+    --surface: #171d26;
+    --surface-2: #1e2531;
+    --ink: #e6ebf2;
+    --ink-2: #96a2b4;
+    --ink-3: #778395;
+    --line: #2a3341;
+    --line-strong: #3a4557;
+    --accent: #8090ff;
+    --accent-ink: #10141b;
+    --accent-soft: rgba(128, 144, 255, 0.14);
+    --sig-1: #e8695e;
+    --sig-2: #dc9a3c;
+    --sig-3: #d3c04a;
+    --sig-4: #59c97f;
+    --sig-5: #3fd0b0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 28px -16px rgba(0, 0, 0, .8);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 40px 20px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  /* ---------- Cabeçalho ---------- */
+  header { display: flex; flex-direction: column; gap: 6px; }
+
+  .eyebrow {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--sig-4);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--sig-4) 22%, transparent);
+    flex: none;
+  }
+
+  h1 {
+    font-size: 30px;
+    font-weight: 600;
+    letter-spacing: -.02em;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  .lede { color: var(--ink-2); margin: 0; max-width: 62ch; }
+
+  /* ---------- Painel principal ---------- */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+
+  .readout {
+    padding: 26px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  #senha {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: clamp(19px, 3.6vw, 27px);
+    font-weight: 600;
+    line-height: 1.45;
+    letter-spacing: .01em;
+    word-break: break-all;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 18px 16px;
+    min-height: 78px;
+    display: flex;
+    align-items: center;
+    user-select: all;
+  }
+
+  /* Coloração por classe de caractere: facilita ditar a senha por telefone */
+  .c-num { color: var(--accent); }
+  .c-sym { color: var(--sig-2); }
+
+  .acoes { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+  button {
+    font: inherit;
+    font-weight: 500;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    padding: 10px 18px;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, transform .08s ease;
+  }
+
+  button:active { transform: translateY(1px); }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .btn-primario { background: var(--accent); color: var(--accent-ink); }
+  .btn-primario:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+
+  .btn-secundario { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+  .btn-secundario:hover { background: var(--surface-2); }
+
+  .aviso {
+    font-size: 13px;
+    color: var(--sig-4);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    opacity: 0;
+    transition: opacity .2s ease;
+  }
+  .aviso.on { opacity: 1; }
+
+  /* ---------- Medidor ---------- */
+  .medidor {
+    border-top: 1px solid var(--line);
+    padding: 18px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .segmentos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+
+  .segmentos i {
+    height: 7px;
+    border-radius: 2px;
+    background: var(--line);
+    transition: background-color .25s ease;
+  }
+  .segmentos i.on { background: var(--nivel-cor); }
+
+  .metricas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 14px 22px;
+  }
+
+  .metrica { display: flex; flex-direction: column; gap: 2px; }
+
+  .metrica dt {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .metrica dd {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .metrica dd small { font-size: 12.5px; font-weight: 400; color: var(--ink-2); }
+
+  .metrica dd sup { font-size: .62em; }
+
+  #forca { color: var(--nivel-cor); }
+
+  /* ---------- Controles ---------- */
+  .controles {
+    border-top: 1px solid var(--line);
+    padding: 20px 22px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .linha-slider { display: flex; flex-direction: column; gap: 8px; }
+
+  .linha-slider header { flex-direction: row; justify-content: space-between; align-items: baseline; }
+
+  .rotulo {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  #valor-comprimento {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 18px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    height: 22px;
+  }
+
+  .escala {
+    display: flex;
+    justify-content: space-between;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+
+  .conjuntos { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+
+  .opcao {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    cursor: pointer;
+    background: var(--surface);
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+
+  .opcao:hover { border-color: var(--line-strong); }
+  .opcao:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+
+  .opcao input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+
+  .opcao span { display: flex; flex-direction: column; gap: 1px; line-height: 1.3; }
+
+  .opcao b { font-weight: 500; font-size: 14px; }
+
+  .opcao code {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  /* ---------- Notas técnicas ---------- */
+  .notas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 22px;
+    padding-top: 4px;
+  }
+
+  .notas h2 {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin: 0 0 8px;
+    font-weight: 400;
+  }
+
+  .notas p, .notas li { font-size: 13px; color: var(--ink-2); margin: 0 0 7px; }
+  .notas ul { margin: 0; padding-left: 17px; }
+  .notas code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; color: var(--ink); }
+
+  .tabela-wrap { overflow-x: auto; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+
+  th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+
+  th {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    font-weight: 400;
+  }
+
+  td:first-child { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  td { color: var(--ink-2); }
+  tr[data-nivel] td strong { font-weight: 600; }
+
+  footer { font-size: 12px; color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 14px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+<style>
+  /* Reset mínimo — no Artifact isso vinha do esqueleto da plataforma. */
+  html { color-scheme: light dark; }
+  body { margin: 0; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow"><span class="dot"></span>Geração local · nada trafega pela rede</p>
+    <h1>Gerador Entropia</h1>
+    <p class="lede">Senhas aleatórias criadas no seu navegador com <code>crypto.getRandomValues</code>, com a entropia real medida em bits e o custo estimado de um ataque offline.</p>
+  </header>
+
+  <section class="panel">
+    <div class="readout">
+      <output id="senha" aria-live="polite" aria-label="Senha gerada"></output>
+      <div class="acoes">
+        <button type="button" class="btn-primario" id="btn-gerar">Gerar nova senha</button>
+        <button type="button" class="btn-secundario" id="btn-copiar">Copiar</button>
+        <span class="aviso" id="aviso" role="status"></span>
+      </div>
+    </div>
+
+    <div class="medidor">
+      <div class="segmentos" id="segmentos" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <dl class="metricas">
+        <div class="metrica">
+          <dt>Força</dt>
+          <dd id="forca">—</dd>
+        </div>
+        <div class="metrica">
+          <dt>Entropia</dt>
+          <dd><span id="bits">—</span> <small>bits</small></dd>
+        </div>
+        <div class="metrica">
+          <dt>Alfabeto</dt>
+          <dd id="alfabeto">—</dd>
+        </div>
+        <div class="metrica">
+          <dt>Quebra offline</dt>
+          <dd id="tempo">—</dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="controles">
+      <div class="linha-slider">
+        <header>
+          <label class="rotulo" for="comprimento">Comprimento</label>
+          <span id="valor-comprimento">20</span>
+        </header>
+        <input type="range" id="comprimento" min="6" max="64" step="1" value="20">
+        <div class="escala"><span>6</span><span>20</span><span>40</span><span>64</span></div>
+      </div>
+
+      <div class="conjuntos">
+        <label class="opcao">
+          <input type="checkbox" id="op-minusculas" checked>
+          <span><b>Minúsculas</b><code>a–z</code></span>
+        </label>
+        <label class="opcao">
+          <input type="checkbox" id="op-maiusculas" checked>
+          <span><b>Maiúsculas</b><code>A–Z</code></span>
+        </label>
+        <label class="opcao">
+          <input type="checkbox" id="op-numeros" checked>
+          <span><b>Números</b><code>0–9</code></span>
+        </label>
+        <label class="opcao">
+          <input type="checkbox" id="op-simbolos" checked>
+          <span><b>Símbolos</b><code>!@#$%&amp;*()-_=+[]{};:,.?/</code></span>
+        </label>
+        <label class="opcao">
+          <input type="checkbox" id="op-ambiguos">
+          <span><b>Evitar caracteres ambíguos</b><code>0 O o 1 l I | ` ' "</code></span>
+        </label>
+        <label class="opcao">
+          <input type="checkbox" id="op-obrigatorios" checked>
+          <span><b>Exigir um de cada conjunto</b><code>compatível com AD, MikroTik, cPanel</code></span>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <div class="notas">
+    <section>
+      <h2>Como a entropia é calculada</h2>
+      <p><code>E = comprimento × log₂(tamanho do alfabeto)</code>. Como cada caractere é sorteado de forma independente e uniforme, esse valor é a entropia real — não uma pontuação heurística de "regras atendidas".</p>
+      <p>Exigir um caractere de cada conjunto reduz a entropia numa fração desprezível para comprimentos ≥ 12, mas é obrigatório em políticas de senha do Active Directory e da maioria dos equipamentos de rede.</p>
+      <p>O tempo de quebra assume ataque offline contra hash rápido (MD5/SHA-1 em GPU), a 10¹¹ tentativas por segundo, e metade do espaço percorrido em média. Contra hash lento (bcrypt, Argon2) o tempo é ordens de grandeza maior.</p>
+    </section>
+
+    <section>
+      <h2>Faixas de referência</h2>
+      <div class="tabela-wrap">
+        <table>
+          <thead>
+            <tr><th>Bits</th><th>Classificação</th><th>Uso adequado</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>&lt; 40</td><td><strong>Crítica</strong></td><td>Nenhum</td></tr>
+            <tr><td>40–59</td><td><strong>Fraca</strong></td><td>Cadastro descartável</td></tr>
+            <tr><td>60–79</td><td><strong>Razoável</strong></td><td>Conta de usuário comum</td></tr>
+            <tr><td>80–109</td><td><strong>Forte</strong></td><td>Administrador, VPN, e-mail</td></tr>
+            <tr><td>≥ 110</td><td><strong>Excelente</strong></td><td>Root, cofre, chave de backup</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin-top:10px">Referência: NIST SP 800-63B — comprimento importa mais que complexidade obrigatória; senhas longas geradas por máquina devem ser guardadas num gerenciador, nunca memorizadas.</p>
+    </section>
+  </div>
+
+  <footer>
+    Nenhuma senha é enviada, registrada ou armazenada: a página funciona inteiramente no navegador e pode ser usada offline. O sorteio usa amostragem por rejeição sobre <code>crypto.getRandomValues</code>, sem viés de módulo.
+  </footer>
+</div>
+
+<script>
+  "use strict";
+
+  /** Conjuntos de caracteres disponíveis para composição do alfabeto. */
+  const CONJUNTOS = {
+    minusculas: "abcdefghijklmnopqrstuvwxyz",
+    maiusculas: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    numeros: "0123456789",
+    simbolos: "!@#$%&*()-_=+[]{};:,.?/"
+  };
+
+  /** Caracteres visualmente ambíguos, removidos quando a opção está ativa. */
+  const AMBIGUOS = new Set(["0", "O", "o", "1", "l", "I", "|", "`", "'", "\""]);
+
+  /** Faixas de classificação por entropia (bits), da mais fraca para a mais forte. */
+  const NIVEIS = [
+    { min: 0, nome: "Crítica", cor: "var(--sig-1)", segmentos: 1 },
+    { min: 40, nome: "Fraca", cor: "var(--sig-2)", segmentos: 2 },
+    { min: 60, nome: "Razoável", cor: "var(--sig-3)", segmentos: 3 },
+    { min: 80, nome: "Forte", cor: "var(--sig-4)", segmentos: 4 },
+    { min: 110, nome: "Excelente", cor: "var(--sig-5)", segmentos: 5 }
+  ];
+
+  const el = {
+    senha: document.getElementById("senha"),
+    gerar: document.getElementById("btn-gerar"),
+    copiar: document.getElementById("btn-copiar"),
+    aviso: document.getElementById("aviso"),
+    segmentos: document.getElementById("segmentos"),
+    forca: document.getElementById("forca"),
+    bits: document.getElementById("bits"),
+    alfabeto: document.getElementById("alfabeto"),
+    tempo: document.getElementById("tempo"),
+    comprimento: document.getElementById("comprimento"),
+    valorComprimento: document.getElementById("valor-comprimento"),
+    ops: {
+      minusculas: document.getElementById("op-minusculas"),
+      maiusculas: document.getElementById("op-maiusculas"),
+      numeros: document.getElementById("op-numeros"),
+      simbolos: document.getElementById("op-simbolos")
+    },
+    ambiguos: document.getElementById("op-ambiguos"),
+    obrigatorios: document.getElementById("op-obrigatorios")
+  };
+
+  /**
+   * Sorteia um inteiro uniforme em [0, limite) usando a CSPRNG do navegador.
+   * Descarta valores da cauda não divisível para eliminar o viés de módulo.
+   * @param {number} limite Valor exclusivo do topo do intervalo.
+   * @returns {number}
+   */
+  function inteiroAleatorio(limite) {
+    const corte = Math.floor(0x100000000 / limite) * limite;
+    const buffer = new Uint32Array(1);
+    let valor;
+    do {
+      crypto.getRandomValues(buffer);
+      valor = buffer[0];
+    } while (valor >= corte);
+    return valor % limite;
+  }
+
+  /**
+   * Monta os conjuntos ativos já filtrados pelas opções da interface.
+   * @returns {{listas: string[][], alfabeto: string[]}}
+   */
+  function montarAlfabeto() {
+    const evitarAmbiguos = el.ambiguos.checked;
+    const listas = [];
+
+    for (const chave of Object.keys(CONJUNTOS)) {
+      if (!el.ops[chave].checked) continue;
+      const caracteres = CONJUNTOS[chave]
+        .split("")
+        .filter((c) => !(evitarAmbiguos && AMBIGUOS.has(c)));
+      if (caracteres.length) listas.push(caracteres);
+    }
+
+    return { listas, alfabeto: listas.flat() };
+  }
+
+  /**
+   * Gera uma senha aleatória respeitando as opções ativas.
+   * Quando "exigir um de cada conjunto" está ligado, a senha é re-sorteada
+   * inteira até satisfazer a restrição (amostragem por rejeição, sem viés).
+   * @param {number} comprimento
+   * @param {string[][]} listas Conjuntos ativos.
+   * @param {string[]} alfabeto União dos conjuntos ativos.
+   * @returns {string}
+   */
+  function gerarSenha(comprimento, listas, alfabeto) {
+    const exigirTodos = el.obrigatorios.checked && listas.length <= comprimento;
+
+    for (let tentativa = 0; tentativa < 500; tentativa++) {
+      let senha = "";
+      for (let i = 0; i < comprimento; i++) {
+        senha += alfabeto[inteiroAleatorio(alfabeto.length)];
+      }
+      if (!exigirTodos) return senha;
+      const completa = listas.every((lista) => lista.some((c) => senha.includes(c)));
+      if (completa) return senha;
+    }
+
+    // Fallback determinístico: garante um caractere de cada conjunto e embaralha.
+    const obrigatorios = listas.map((lista) => lista[inteiroAleatorio(lista.length)]);
+    const restante = Array.from(
+      { length: Math.max(0, comprimento - obrigatorios.length) },
+      () => alfabeto[inteiroAleatorio(alfabeto.length)]
+    );
+    const chars = obrigatorios.concat(restante).slice(0, comprimento);
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = inteiroAleatorio(i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join("");
+  }
+
+  /**
+   * Formata o tempo de quebra a partir do log₁₀ do total de segundos,
+   * evitando estouro numérico em entropias altas.
+   * @param {number} log10s
+   * @returns {string}
+   */
+  function formatarTempo(log10s) {
+    if (log10s < 0) return "instantâneo";
+    const segundos = Math.pow(10, Math.min(log10s, 15));
+    const unidades = [
+      [1, "segundo", "segundos"],
+      [60, "minuto", "minutos"],
+      [3600, "hora", "horas"],
+      [86400, "dia", "dias"],
+      [2629800, "mês", "meses"],
+      [31557600, "ano", "anos"]
+    ];
+
+    const log10Ano = Math.log10(31557600);
+    if (log10s - log10Ano > 6) {
+      const expoente = Math.round(log10s - log10Ano);
+      return `≈ 10<sup>${expoente}</sup> anos`;
+    }
+
+    let escolhida = unidades[0];
+    for (const u of unidades) if (segundos >= u[0]) escolhida = u;
+    const valor = segundos / escolhida[0];
+    const texto = valor >= 100 ? Math.round(valor).toLocaleString("pt-BR") : valor.toFixed(1).replace(".", ",");
+    return `${texto} ${valor >= 2 ? escolhida[2] : escolhida[1]}`;
+  }
+
+  /**
+   * Envolve cada caractere numa <span> por classe, para leitura assistida.
+   * @param {string} senha
+   * @returns {string} HTML seguro (caracteres especiais escapados).
+   */
+  function pintar(senha) {
+    return senha
+      .split("")
+      .map((c) => {
+        const escapado = c.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        if (/[0-9]/.test(c)) return `<span class="c-num">${escapado}</span>`;
+        if (/[a-zA-Z]/.test(c)) return escapado;
+        return `<span class="c-sym">${escapado}</span>`;
+      })
+      .join("");
+  }
+
+  /** Recalcula e redesenha senha, métricas e medidor. */
+  function atualizar() {
+    const comprimento = Number(el.comprimento.value);
+    el.valorComprimento.textContent = comprimento;
+
+    const { listas, alfabeto } = montarAlfabeto();
+
+    if (!alfabeto.length) {
+      el.senha.textContent = "Selecione ao menos um conjunto de caracteres.";
+      el.forca.textContent = "—";
+      el.bits.textContent = "0";
+      el.alfabeto.textContent = "0 caracteres";
+      el.tempo.textContent = "—";
+      document.documentElement.style.setProperty("--nivel-cor", "var(--ink-3)");
+      [...el.segmentos.children].forEach((s) => s.classList.remove("on"));
+      return;
+    }
+
+    const senha = gerarSenha(comprimento, listas, alfabeto);
+    el.senha.innerHTML = pintar(senha);
+
+    const bits = comprimento * Math.log2(alfabeto.length);
+    const nivel = NIVEIS.filter((n) => bits >= n.min).pop();
+
+    document.documentElement.style.setProperty("--nivel-cor", nivel.cor);
+    el.forca.textContent = nivel.nome;
+    el.bits.textContent = bits.toFixed(1).replace(".", ",");
+    el.alfabeto.innerHTML = `${alfabeto.length} <small>caracteres</small>`;
+
+    // Metade do espaço em média, a 10^11 tentativas por segundo.
+    el.tempo.innerHTML = `${formatarTempo((bits - 1) * Math.log10(2) - 11)} <small>a 10¹¹ tent./s</small>`;
+
+    [...el.segmentos.children].forEach((seg, i) => seg.classList.toggle("on", i < nivel.segmentos));
+  }
+
+  /** Copia a senha atual para a área de transferência. */
+  async function copiar() {
+    const texto = el.senha.textContent;
+    try {
+      await navigator.clipboard.writeText(texto);
+      mostrarAviso("Senha copiada");
+    } catch {
+      const campo = document.createElement("textarea");
+      campo.value = texto;
+      campo.style.position = "fixed";
+      campo.style.left = "-9999px";
+      document.body.appendChild(campo);
+      campo.select();
+      const ok = document.execCommand("copy");
+      campo.remove();
+      mostrarAviso(ok ? "Senha copiada" : "Selecione e copie manualmente");
+    }
+  }
+
+  /**
+   * Exibe uma confirmação curta ao lado dos botões.
+   * @param {string} mensagem
+   */
+  let timerAviso;
+  function mostrarAviso(mensagem) {
+    el.aviso.textContent = mensagem;
+    el.aviso.classList.add("on");
+    clearTimeout(timerAviso);
+    timerAviso = setTimeout(() => el.aviso.classList.remove("on"), 2200);
+  }
+
+  el.gerar.addEventListener("click", atualizar);
+  el.copiar.addEventListener("click", copiar);
+  el.comprimento.addEventListener("input", atualizar);
+  el.ambiguos.addEventListener("change", atualizar);
+  el.obrigatorios.addEventListener("change", atualizar);
+  Object.values(el.ops).forEach((op) => op.addEventListener("change", atualizar));
+
+  atualizar();
+</script>
+</body>
+</html>
