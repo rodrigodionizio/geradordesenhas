@@ -1,5 +1,9 @@
 # Gerador Entropia
 
+<!-- site-links -->
+> **[Guia no blog: como criar uma senha forte](https://rodrigodionizio.com.br/como-criar-uma-senha-forte-em-5-passos-com-gerador-gratis/)** · Autor: [Rodrigo Dionízio](https://rodrigodionizio.com.br) — sites, sistemas, redes e automação para pequenos negócios.
+
+
 Gerador de senhas fortes 100% client-side: HTML, CSS e JavaScript puros, sem dependências, sem build e sem backend.
 
 - Sorteio com `crypto.getRandomValues` e amostragem por rejeição (sem viés de módulo)
